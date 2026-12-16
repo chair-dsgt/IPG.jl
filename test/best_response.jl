@@ -86,6 +86,18 @@ end
     @test_throws ArgumentError("No strategy found for player 2") IPG.get_best_response_model(game, 1, IPG.Strategy[])
 end
 
+@testitem "Best-response payoffs require values for all parameters" setup = [IPGFixtures] begin
+    game = IPG.IPGModel(1)
+    IPG.@variable(game, 1, x)
+    player_model = game.players[1]
+    JuMP.@variable(player_model, p in JuMP.Parameter(2.0))
+
+    for payoff in (x + p, x * p)
+        JuMP.@objective(player_model, Max, payoff)
+        @test_throws ArgumentError("Missing payoff value for parameter p") IPG.get_best_response_model(game, 1, IPG.Strategy[])
+    end
+end
+
 # Covers: best_response on pure profiles, checked against
 # the analytic best-response map and its fixed point.
 @testitem "best_response matches the closed-form optimum" setup = [IPGFixtures, SCIPOptimizer] begin
