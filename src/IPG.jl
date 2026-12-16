@@ -1,6 +1,6 @@
 module IPG
 
-using JuMP
+using JuMP: JuMP, Parameter
 
 include("equilibrium_solver.jl")
 include("model.jl")
