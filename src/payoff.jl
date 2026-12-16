@@ -230,6 +230,7 @@ function replace_param_with_val(payoff::JuMP.QuadExpr, parameter_values::Dict{Ju
 
     # Linear terms
     for (coefficient, variable) in JuMP.linear_terms(payoff) 
+        # TODO: perhaps we should refactor things here. I think it is due to have a function that replaces _all_ parameters in a JuMP expression with values. I don't know if we use this function here for other cases, or we can already impose that invariant here. If we can, we should check if the variable is a parameter and throw an error if `parameter_values` does not contain a value for it.
         if haskey(parameter_values, variable)
             new_payoff += coefficient * parameter_values[variable] # Replace parameter with value
         else
