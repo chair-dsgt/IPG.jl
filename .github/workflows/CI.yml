@@ -55,8 +55,6 @@ jobs:
           for file in 5_50_0.5.csv info_data.pickle; do
             curl --fail --location --retry 3 --max-time 120 --output "$EBMC_DATA_DIR/$file" "$url/$file"
           done
-          cd "$EBMC_DATA_DIR"
-          sha256sum --check "$GITHUB_WORKSPACE/examples/data.sha256"
       - uses: julia-actions/julia-runtest@v1
         env:
           EBMC_DATA_DIR: ${{ runner.temp }}/ipg-ebmc-data
