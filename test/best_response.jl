@@ -1,16 +1,9 @@
-# Covers: get_best_response_model and best_response (src/best_response.jl),
-# both the pure-profile branch and the mixed-profile expected-payoff branch
-# (src/best_response.jl:31-55).
-#
-# Lives in IPG.jl: a best response is a single-player optimization problem built
-# from the model, with no reference to any equilibrium algorithm. Assertions are
-# against closed-form optima rather than against a solver round-trip.
-
-# Covers: get_best_response_model (src/best_response.jl:14) - that it copies rather
-# than mutates, and that profile values reach the copy's parameters.
 @testitem "get_best_response_model copies the player problem" setup = [IPGFixtures, SCIPOptimizer] begin
     game = get_example_two_player_game()
+    x1 = only(IPG.get_player_variables(game.players[1]))
     x2 = only(IPG.get_player_variables(game.players[2]))
+    parameter = game.var_to_param_maps[1][x2]
+    original_objective = JuMP.objective_function(game.players[1])
 
     profile = IPG.PureStrategy[IPG.PureStrategy(2, Dict(x2 => 4.0))]
 
@@ -19,12 +12,16 @@
     @test best_response_model !== game.players[1]
     @test JuMP.solver_name(best_response_model) == "SCIP"
 
-    # The opponent's value landed on the copy's parameter ...
-    copied_parameter = reference_map[game.var_to_param_maps[1][x2]]
-    @test JuMP.parameter_value(copied_parameter) == 4.0
+    copied_parameter = reference_map[parameter]
+    @test JuMP.parameter_value(copied_parameter) == JuMP.parameter_value(parameter)
+    objective = JuMP.objective_function(best_response_model)
+    @test objective isa JuMP.QuadExpr
+    @test JuMP.coefficient(objective, reference_map[x1], reference_map[x1]) == -1.0
+    @test JuMP.coefficient(objective, reference_map[x1]) == 4.0
+    @test JuMP.coefficient(objective, reference_map[x1], copied_parameter) == 0.0
 
-    # ... and the original model was left untouched.
-    @test JuMP.parameter_value(game.var_to_param_maps[1][x2]) == 0.0
+    @test JuMP.parameter_value(parameter) == 0.0
+    @test JuMP.isequal_canonical(JuMP.objective_function(game.players[1]), original_objective)
     @test JuMP.solver_name(game.players[1]) == "No optimizer attached."
 
     # The copy carries the player's own variable and constraint.
@@ -33,51 +30,75 @@
     @test JuMP.objective_sense(best_response_model) == JuMP.MAX_SENSE
 end
 
-# Covers: the pure/mixed asymmetry described in the TODO above, at both the model
-# level (which objective gets built) and the solver level (what a solver without
-# non-convex quadratic support can do with it).
-@testitem "Pure and mixed branches disagree on solver portability" setup = [IPGFixtures, HiGHSOptimizer] begin
+@testitem "Pure and probability-one mixed profiles give the same affine best response" setup = [IPGFixtures, HiGHSOptimizer] begin
     game = get_rock_paper_scissors_game()
     r1, p1, s1 = IPG.get_player_variables(game.players[1])
     r2, p2, s2 = IPG.get_player_variables(game.players[2])
 
     rock = IPG.PureStrategy(2, Dict(r2 => 1.0, p2 => 0.0, s2 => 0.0))
-    # The same opponent strategy, expressed so that the mixed branch is taken.
     mixed_rock = IPG.MixedStrategy(2, [1.0], [rock])
 
-    # Model level: the pure branch keeps the parameters, so the objective stays
-    # quadratic; the mixed branch substitutes them out and it collapses to the
-    # linear p1 - s1 (paper beats rock, scissors loses to it).
-    pure_model, _ = IPG.get_best_response_model(game, 1, IPG.PureStrategy[rock])
-    mixed_model, reference_map = IPG.get_best_response_model(game, 1, IPG.Strategy[mixed_rock])
+    for profile in (IPG.PureStrategy[rock], IPG.Strategy[mixed_rock])
+        model, reference_map = IPG.get_best_response_model(game, 1, profile, highs_optimizer)
+        objective = JuMP.objective_function(model)
+        @test objective isa JuMP.AffExpr
+        @test Dict(var => coef for (coef, var) in JuMP.linear_terms(objective)) ==
+            Dict(reference_map[p1] => 1.0, reference_map[s1] => -1.0)
+        @test JuMP.constant(objective) == 0.0
+        @test JuMP.coefficient(objective, reference_map[r1]) == 0.0
 
-    @test !isempty(JuMP.objective_function(pure_model).terms)
-    @test any(JuMP.is_parameter, JuMP.all_variables(pure_model))
+        JuMP.set_silent(model)
+        JuMP.optimize!(model)
+        @test JuMP.termination_status(model) == JuMP.MOI.OPTIMAL
+        @test JuMP.objective_value(model) ≈ 1.0
 
-    mixed_objective = JuMP.objective_function(mixed_model)
-    @test isempty(mixed_objective.terms)
-    @test JuMP.coefficient(mixed_objective, reference_map[p1]) ≈ 1.0
-    @test JuMP.coefficient(mixed_objective, reference_map[s1]) ≈ -1.0
-    @test JuMP.coefficient(mixed_objective, reference_map[r1]) ≈ 0.0
-
-    # Solver level: HiGHS solves the substituted model and answers paper ...
-    response = IPG.best_response(game, 1, IPG.Strategy[mixed_rock], highs_optimizer)
-    @test (IPG.value(response, r1), IPG.value(response, p1), IPG.value(response, s1)) == (0.0, 1.0, 0.0)
-
-    # ... but cannot solve the identical problem posed through the pure branch,
-    # because it arrives as a non-convex MIQP.
-    #
-    # This assertion is EXPECTED TO FAIL until the TODO in src/best_response.jl
-    # is addressed. It is deliberately not marked @test_broken: a failing test is
-    # the reminder that the pure branch still skips parameter substitution. Once
-    # the branch substitutes, this passes and the whole test item can go.
-    @test IPG.value(
-        IPG.best_response(game, 1, IPG.PureStrategy[rock], highs_optimizer),
-        p1,
-    ) == 1.0
+        response = IPG.best_response(game, 1, profile, highs_optimizer)
+        @test (IPG.value(response, r1), IPG.value(response, p1), IPG.value(response, s1)) == (0.0, 1.0, 0.0)
+    end
 end
 
-# Covers: best_response on pure profiles (src/best_response.jl:77), checked against
+@testitem "An empty opponent profile preserves the single-player payoff" setup = [IPGFixtures] begin
+    game = IPG.IPGModel(1)
+    IPG.@variable(game, 1, x)
+    IPG.@payoff(game, 1, Min, 2 * x + 3)
+
+    model, reference_map = IPG.get_best_response_model(game, 1, IPG.Strategy[])
+    objective = JuMP.objective_function(model)
+    @test JuMP.objective_sense(model) == JuMP.MIN_SENSE
+    @test objective isa JuMP.AffExpr
+    @test JuMP.coefficient(objective, reference_map[x]) == 2.0
+    @test JuMP.constant(objective) == 3.0
+end
+
+@testitem "Best-response models require complete opponent strategies" setup = [IPGFixtures] begin
+    game = IPG.IPGModel(2)
+    IPG.@variable(game, 1, x)
+    IPG.@variable(game, 2, y)
+    IPG.@variable(game, 2, z)
+    IPG.@payoff(game, 1, Max, x * y)
+
+    partial = IPG.PureStrategy(2, Dict(y => 2.0))
+    complete = IPG.PureStrategy(2, Dict(y => 2.0, z => 3.0))
+    mixed = IPG.MixedStrategy(2, [0.5, 0.5], [complete, partial])
+    for profile in (IPG.PureStrategy[partial], IPG.Strategy[mixed])
+        @test_throws ArgumentError("Strategy for player 2 is missing a value for variable z") IPG.get_best_response_model(game, 1, profile)
+    end
+    @test_throws ArgumentError("No strategy found for player 2") IPG.get_best_response_model(game, 1, IPG.Strategy[])
+end
+
+@testitem "Best-response payoffs require values for all parameters" setup = [IPGFixtures] begin
+    game = IPG.IPGModel(1)
+    IPG.@variable(game, 1, x)
+    player_model = game.players[1]
+    JuMP.@variable(player_model, p in JuMP.Parameter(2.0))
+
+    for payoff in (x + p, x * p)
+        JuMP.@objective(player_model, Max, payoff)
+        @test_throws ArgumentError("Missing payoff value for parameter p") IPG.get_best_response_model(game, 1, IPG.Strategy[])
+    end
+end
+
+# Covers: best_response on pure profiles, checked against
 # the analytic best-response map and its fixed point.
 @testitem "best_response matches the closed-form optimum" setup = [IPGFixtures, SCIPOptimizer] begin
     game = get_example_two_player_game()
@@ -111,7 +132,7 @@ end
     end
 end
 
-# Covers: the mixed-profile branch (src/best_response.jl:31-55) - that it maximizes
+# Covers: best_response on mixed profiles - that it maximizes
 # the expectation over the opponent's support.
 @testitem "best_response against a mixed profile uses the expected payoff" setup = [IPGFixtures, SCIPOptimizer] begin
     game = get_example_two_player_game()
@@ -131,8 +152,7 @@ end
     @test IPG.value(response, x1) ≈ 1.0 atol = 1e-5
 end
 
-# Covers: best_response over binary variables, through both branches. SCIP solves
-# the pure-branch models directly, so no degenerate mixed strategy is needed.
+# Covers: best_response over binary variables for pure and mixed profiles.
 @testitem "best_response on a binary game" setup = [IPGFixtures, SCIPOptimizer] begin
     game = get_rock_paper_scissors_game()
     r1, p1, s1 = IPG.get_player_variables(game.players[1])

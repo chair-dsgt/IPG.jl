@@ -220,36 +220,30 @@ end
 """
     replace_param_with_val(payoff::JuMP.QuadExpr, parameter_values::Dict{JuMP.VariableRef, Float64}, reference_map::JuMP.ReferenceMap)::JuMP.QuadExpr
 
-Replace all parameters in `payoff` by their associated value in `parameter_values`.
-
-Variables that are not parameters stay variables in the returned payoff.
+Replace every parameter in `payoff` with its value from `parameter_values`.
+Throw an `ArgumentError` if a parameter has no supplied value.
+Map decision variables through `reference_map`.
 """
 function replace_param_with_val(payoff::JuMP.QuadExpr, parameter_values::Dict{JuMP.VariableRef, Float64}, reference_map::JuMP.ReferenceMap)::JuMP.QuadExpr
-    new_payoff = zero(JuMP.QuadExpr)
-    new_payoff += JuMP.constant(payoff) # Constant term
-
-    # Linear terms
-    for (coefficient, variable) in JuMP.linear_terms(payoff) 
-        if haskey(parameter_values, variable)
-            new_payoff += coefficient * parameter_values[variable] # Replace parameter with value
-        else
-            new_payoff += coefficient * reference_map[variable] # Keep variable
+    # TODO: we could refactor this function. substitute could be replace_param_with_val, and the latter could become 
+    function substitute(variable)
+        if JuMP.is_parameter(variable)
+            return get(parameter_values, variable) do
+                throw(ArgumentError("Missing payoff value for parameter $variable"))
+            end
         end
+        return reference_map[variable]
     end
 
-    # Quadratic terms
+    new_payoff = zero(JuMP.QuadExpr)
+    new_payoff += JuMP.constant(payoff)
+
+    for (coefficient, variable) in JuMP.linear_terms(payoff)
+        new_payoff += coefficient * substitute(variable)
+    end
+
     for (coefficient, variable1, variable2) in JuMP.quad_terms(payoff)
-        if haskey(parameter_values, variable1)
-            factor1 = parameter_values[variable1] # Replace parameter with value
-        else
-            factor1 = reference_map[variable1] # Keep variable
-        end
-        if haskey(parameter_values, variable2)
-            factor2 = parameter_values[variable2] # Replace parameter with value
-        else
-            factor2 = reference_map[variable2] # Keep variable
-        end 
-        new_payoff += coefficient * factor1 * factor2
+        new_payoff += coefficient * substitute(variable1) * substitute(variable2)
     end
 
     return new_payoff
