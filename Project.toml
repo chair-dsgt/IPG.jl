@@ -1,6 +1,6 @@
 name = "IPG"
 uuid = "c1653674-6431-4a38-bd44-0ce59f265496"
-version = "1.0.0-DEV"
+version = "1.1.0"
 authors = ["maxined2 <dussault.maxine@icloud.com> and contributors"]
 
 [deps]
