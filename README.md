@@ -72,5 +72,18 @@ IPG.Strategy[
 ```
 The returned equilibrium profile contains one mixed strategy per player, where each player assigns probability 1.0 to a pure strategy who's variable value is near 0.
 
+### Solver attributes
+
+Use `IPG.supports_attribute`, `IPG.get_attribute`, and `IPG.set_attribute` on an equilibrium solver or on an `IPGModel` with a solver attached. Each solver declares which attributes it supports. The standard `IPG.TimeLimitSec()` attribute represents a wall-clock budget for one equilibrium search and accepts `nothing` to clear the limit.
+
+```julia
+if IPG.supports_attribute(model, IPG.TimeLimitSec())
+    IPG.set_attribute(model, IPG.TimeLimitSec(), 60.0)
+    IPG.get_attribute(model, IPG.TimeLimitSec())
+end
+```
+
+Solver packages implement the applicable methods of `IPG.supports_attribute`, `IPG.get_attribute`, and `IPG.set_attribute` for their solver subtype. A solver can define its own typed attributes by subtyping `IPG.AbstractSolverAttribute`, and it can handle named options by dispatching on `IPG.RawOptimizerAttribute` and checking its `name` field.
+
 ## Supported games
 IPG.jl can represent integer programming games in which each player controls continuous, binary or integer variables. The constraints of each player can only contain variables controlled by that player. A player's payoff function can depend on any player variables and may be affine or quadratic functions.

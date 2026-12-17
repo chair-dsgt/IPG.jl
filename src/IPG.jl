@@ -1,9 +1,10 @@
 module IPG
 
-using JuMP
+using JuMP: JuMP, Parameter
 
 include("equilibrium_solver.jl")
 include("model.jl")
+include("solver_attributes.jl")
 include("strategies.jl")
 include("solver_interface.jl")
 include("variables.jl")
