@@ -78,6 +78,17 @@ function set_attribute(model::IPGModel, attribute::AbstractSolverAttribute, valu
     return set_attribute(attribute_solver(model), attribute, value)
 end
 
+"""
+    set_time_limit_sec(target, seconds)
+
+Set the wall-clock time limit, in seconds, for an equilibrium search. The
+target may be an equilibrium solver or an `IPGModel` with a solver attached.
+The solver must support the `TimeLimitSec` attribute.
+"""
+function set_time_limit_sec(target::Union{EquilibriumSolver,IPGModel}, seconds)
+    return set_attribute(target, TimeLimitSec(), seconds)
+end
+
 function supports_attribute(target::Union{EquilibriumSolver,IPGModel}, name::AbstractString)
     return supports_attribute(target, RawOptimizerAttribute(name))
 end

@@ -74,11 +74,11 @@ The returned equilibrium profile contains one mixed strategy per player, where e
 
 ### Solver attributes
 
-Use `IPG.supports_attribute`, `IPG.get_attribute`, and `IPG.set_attribute` on an equilibrium solver or on an `IPGModel` with a solver attached. Each solver declares which attributes it supports. The standard `IPG.TimeLimitSec()` attribute represents a wall-clock budget for one equilibrium search and accepts `nothing` to clear the limit.
+Use `IPG.supports_attribute`, `IPG.get_attribute`, and `IPG.set_attribute` on an equilibrium solver or on an `IPGModel` with a solver attached. Each solver declares which attributes it supports. For convenience, use `IPG.set_time_limit_sec(target, seconds)` to set the standard `IPG.TimeLimitSec()` attribute, which represents a wall-clock budget for one equilibrium search and accepts `nothing` to clear the limit.
 
 ```julia
 if IPG.supports_attribute(model, IPG.TimeLimitSec())
-    IPG.set_attribute(model, IPG.TimeLimitSec(), 60.0)
+    IPG.set_time_limit_sec(model, 60.0)
     IPG.get_attribute(model, IPG.TimeLimitSec())
 end
 ```

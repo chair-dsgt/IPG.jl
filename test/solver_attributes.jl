@@ -59,6 +59,7 @@ the model reads.
 
     @test IPG.get_attribute !== JuMP.get_attribute
     @test IPG.set_attribute !== JuMP.set_attribute
+    @test set_time_limit_sec === IPG.set_time_limit_sec
 
     solver = AttributeSolver()
     game = IPG.IPGModel(1, solver)
@@ -69,9 +70,9 @@ the model reads.
     @test IPG.supports_attribute(solver, time_limit)
     @test IPG.supports_attribute(game, "time_limit")
     @test IPG.get_attribute(game, time_limit) === nothing
-    @test IPG.set_attribute(solver, time_limit, 60) === nothing
+    @test IPG.set_time_limit_sec(solver, 60) === nothing
     @test IPG.get_attribute(game, alias) === 60.0
-    @test IPG.set_attribute(game, "time_limit", 0) === nothing
+    @test IPG.set_time_limit_sec(game, 0) === nothing
     @test IPG.get_attribute(solver, time_limit) === 0.0
 
     @test IPG.supports_attribute(game, IPG.RawOptimizerAttribute("verbose"))
@@ -92,16 +93,16 @@ setting. Check that positive infinity and `nothing` both clear the limit.
     solver = AttributeSolver()
     time_limit = IPG.TimeLimitSec()
 
-    IPG.set_attribute(solver, time_limit, 4.5)
+    IPG.set_time_limit_sec(solver, 4.5)
     for invalid in (-1, -Inf, NaN, "4.5")
-        @test_throws ArgumentError IPG.set_attribute(solver, "time_limit", invalid)
+        @test_throws ArgumentError IPG.set_time_limit_sec(solver, invalid)
         @test IPG.get_attribute(solver, time_limit) === 4.5
     end
 
     @test IPG.set_attribute(solver, time_limit, Float32(Inf)) === nothing
     @test IPG.get_attribute(solver, time_limit) === nothing
     IPG.set_attribute(solver, time_limit, 4.5)
-    @test IPG.set_attribute(solver, "time_limit", nothing) === nothing
+    @test IPG.set_time_limit_sec(solver, nothing) === nothing
     @test IPG.get_attribute(solver, time_limit) === nothing
 end
 
@@ -124,6 +125,7 @@ Cover typed attributes, unknown raw names, and case-sensitive string names.
     @test !IPG.supports_attribute(unsupported, time_limit)
     @test_throws ArgumentError IPG.get_attribute(unsupported, time_limit)
     @test_throws ArgumentError IPG.set_attribute(unsupported, time_limit, 1)
+    @test_throws ArgumentError IPG.set_time_limit_sec(unsupported, 1)
 
     unattached = IPG.IPGModel(1)
     for attribute in (time_limit, "time_limit")

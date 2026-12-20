@@ -16,6 +16,7 @@ include("find.jl")
 export IPGModel, set_solver!, EquilibriumSolver
 export PureStrategy, MixedStrategy, Strategy, Profile
 export @variable, @constraint, @payoff
+export set_time_limit_sec
 export find_equilibrium!, find_all_equilibria!
 export equilibrium, equilibria, termination_status
 export payoff_value, payoff
